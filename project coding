@@ -1,0 +1,460 @@
+
+# Importing necessary libraries
+import matplotlib.pyplot as plt
+import pandas as pd
+import csv
+import random
+from sklearn.linear_model import LinearRegression
+
+                                    # MAKING CLASSES
+# 1. User class
+class User:
+    def __init__(self , Account_ID , Username , Password , Role, ): 
+        self.Account_ID =  Account_ID
+        self. Username =  Username
+        self.Password = Password
+        self.Role = Role
+        self.appliances = {} # Assigned to user, assigned by admin
+
+    def __str__(self):
+        return f"{self.Account_ID}, {self.Username}, {self.Password}, {self.Role}"
+
+
+
+# 2. Appliances class
+class Appliances:
+    def __init__(self,Appliance_ID, Appliance_name , Power_consumption):
+        self.Appliance_ID = Appliance_ID
+        self.Appliance_name = Appliance_name
+        self.Power_consumption = Power_consumption
+
+    def __str__(self):
+        return f"{self.Appliance_ID}, {self.Appliance_name}, {self.Power_consumption}"
+
+
+                                 # DEFINING FUNCTIONS
+
+# Appliance Functionality
+def assign_appliances_to_users(users):
+    appliance_name = str(input("Enter appliance name : ")) #For appliance input
+    for x in users.values():
+        if appliance_name in x.appliances: # Checking if appliance exists or not
+            print("Appliance exists already")
+            return
+    try:
+        power = float(input("Enter power(Kwh): "))
+        if power <= 0:
+            raise ValueError
+    except ValueError:
+        print("Invalid input of power")
+        return
+    users.appliances[appliance_name] = Appliances(appliance_name,power) # Adding appliance
+    print("Appliance", appliance_name , "added successfully")
+    return
+
+
+
+
+
+
+
+# Admin functionalities
+def add_user(users): # Function to add users
+    id = int(input("Enter user_ID: "))          # Takes users unique id as input
+    if id in users:         # check whether id already exists or not
+        print("User_ID already exists in dataset")
+        return
+    username = str(input("Enter a username: ")) # Takes usernames as input
+    if username in users: #checks whether username exists in dataset or not
+        print("Username already exists in dataset")
+        return
+    password = str(input("Set new password for user: "))
+    
+    role = "" 
+    print("Set a Role: ")
+    print("1. Admin")
+    print("2. Customer")
+    option = int(input("Enter Option: "))
+    if option == 1: # A check which tells what role the admin will give to the new user
+        role = "Admin"
+    elif option == 2:
+        role = "Customer"
+    
+    users[id] = User(id, username, password, role)
+    with open("user.csv", mode="a", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow([id, username, password, role])
+
+
+    print("User ", username, " added successfully.")
+    return
+
+
+
+def remove_user(users):
+    id = int(input("Enter user_ID: ")) # Input user id
+    if id in users: # check wheter user exists in database or not
+        del users[id] # To remove user
+        updated_rows = []
+
+        with open("user.csv", "r", newline="") as file:
+            reader = csv.reader(file)
+            header = next(reader)
+            updated_rows.append(header)
+
+            for row in reader: #Goes through each row in the csv file, one at a time
+                if int(row[0]) != id: # [0] is the index number which gets the first column of a row , int is needed to convert data from strings to int because by default csv is read as string
+                    updated_rows.append(row) # If id does not exist then it will add that user else it will not add a user
+
+    # Rewrite CSV
+        with open("user.csv", "w", newline="") as file:
+            writer = csv.writer(file)
+            writer.writerows(updated_rows)
+        print("User removed successfully")
+    else:
+        print("User does not exist in dataset")
+#Customer functionalities:
+def loadappliances(filename): # Imports users from csv to dictionary
+    appliance = {}
+
+    try:
+        with open(filename, mode='r', newline='') as file:
+            reader = csv.DictReader(file)
+            for row in reader:
+                appliance_id = int(row['Appliance_ID'])
+                app_name = row['Appliance_name']
+                app_power = row['Appliance_power']
+        
+
+                appliance[appliance_id] = Appliances(appliance_id, app_name, app_power)
+
+    except FileNotFoundError:
+        print("csv file not found. Starting with empty users.")
+
+
+    return appliance
+
+
+def loadtariff(filename):
+    try:
+        with open(filename, mode='r', newline='') as file:
+            reader = csv.DictReader(file)
+            for row in reader:
+                normal = float(row['normal_tariff_rate'])
+                peak = float(row['peak_tariff_rate'])
+
+    except FileNotFoundError:
+        print("csv file not found. Starting with empty users.")
+
+    return normal,peak
+    
+
+
+def view_appliance(appliance):
+    print("List of available appliances along with their power consumption are:")
+    
+    for app in appliance.values():
+        print(app)
+
+
+#Energy simulation:
+def energy_simulation():
+    appliances = loadappliances("appliances.csv") 
+    
+
+    total_energy = {app.Appliance_name: 0.0 for app in appliances.values()}
+
+    normal, peak = loadtariff("tariff_rates.csv")
+
+    total_peak_bill = 0
+    total_nonpeak_bill = 0
+
+    with open("energy_usage.csv", mode="w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["Day", "Appliance", "Hours", "Energy", "Peak"])
+        for day in range(1, 31):
+            for app in appliances.values():
+                hours = round(random.uniform(1, 10), 2)
+                kwh = round(float(app.Power_consumption) * hours / 1000, 3)#float used here is a temporary fix , see hani bhai
+                is_peak = random.choice(["Peak", "Off-Peak"])
+                if is_peak == "Peak":
+                    total_peak_bill = total_peak_bill + (peak * kwh)
+                elif is_peak == "Off-Peak":
+                    total_nonpeak_bill = total_nonpeak_bill + (normal * kwh)
+                    
+
+
+                writer.writerow([day, app.Appliance_name , hours, kwh, is_peak])
+                total_energy[app.Appliance_name] += kwh
+
+
+    print("Energy usage simulated for 30 days")
+
+    print("Total energy consumption for the month:")
+    print(f"{'Appliance':<20}{'Total kWh':>15}")
+    for appliance, energy in total_energy.items():
+        print(f"{appliance:<20}{energy:>15.2f}")
+
+    return total_nonpeak_bill, total_peak_bill
+
+
+# Billing system
+def Bill_Calculation():
+    total_nonpeak_bill, total_peak_bill = energy_simulation()
+    final_total_bill = total_nonpeak_bill + total_peak_bill
+
+    print("Following is the NON PEAK HOURS bill for this month: ", total_nonpeak_bill) 
+    print("Following is the PEAK HOURS bill for this month: ", total_peak_bill) 
+    print("Following is the TOTAL bill for this month: ", final_total_bill) 
+
+    with open("monthly_bill.csv", mode="w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["Off-Peak", "Peak", "Total"])
+        writer.writerow([total_nonpeak_bill, total_peak_bill, final_total_bill])
+    
+
+
+def linear_regression1(filename):
+    
+    data = pd.read_csv(filename)
+
+    x = data[["Day", "Hours"]]   
+    y = data["Energy"]           
+    model = LinearRegression()
+    model.fit(x, y)
+    y_pred = model.predict(x)
+    print("Intercept:", round(model.intercept_, 3))
+    print("Coefficients:")
+    for col, coef in zip(x.columns, model.coef_):
+        print(f"{col}: {round(coef, 3)}")
+
+    # plotting to compare actual and predicted energy 
+    plt.figure()
+    plt.plot(range(len(y)), y.values, label="Actual Energy")
+    plt.plot(range(len(y_pred)), y_pred, label="Predicted Energy")
+    plt.xlabel("Samples")
+    plt.ylabel("Energy (kWh)")
+    plt.title("Actual vs Predicted Energy")
+    plt.legend()
+    plt.show() 
+
+# Linear regression to predict next month's bill
+def linear_regression2(filename):
+    data = pd.read_csv(filename)
+
+
+    tariff_data = pd.read_csv("tariff_rates.csv")
+
+    offpeakrate = tariff_data["normal_tariff_rate"]
+    peakrate = tariff_data["peak_tariff_rate"]
+
+
+
+    x = data[["Day", "Hours"]]   
+    y = data["Energy"]  
+
+    peak = data["Peak"]
+
+    totalpeakbill = 0
+    totaloffpeakbill = 0
+
+
+    model = LinearRegression()
+    model.fit(x, y)
+    y_pred = model.predict(x)
+    i = 0
+    for singleenergy in y_pred:
+        if peak[i] == "Peak":
+            totalpeakbill = totalpeakbill + (peakrate * singleenergy)
+        elif peak[i] == "Off-Peak":
+            totaloffpeakbill = totaloffpeakbill + (offpeakrate * singleenergy)
+
+        i = i+1
+
+    print("Following is the predicted NON PEAK HOURS bill for next month: ", totaloffpeakbill) 
+    print("Following is the predicted PEAK HOURS bill for next month: ", totalpeakbill) 
+    print("Following is the predicted TOTAL bill for next month: ", totalpeakbill + totaloffpeakbill) 
+
+
+
+
+# Plotting consumption per appliance bar chart
+def consumption_per_appliance_bar_chart(filename):
+    data = pd.read_csv(filename)
+    x = data["Appliance_name"]
+    y = data["Appliance_power"]
+    plt.bar(x,y)
+    plt.xlabel("Appliances")
+    plt.ylabel("Power consumption")
+    plt.title("Consumption per appliance")
+    plt.show()
+
+# Plotting total consumption per user line chart
+def total_consumption_per_user(filename):
+    data = pd.read_csv(filename)
+    total = data.groupby("Day")["Energy"].sum()
+    
+   
+    
+    
+    plt.figure()
+    total.plot(kind="line",marker="o")
+    plt.xlabel("User")
+    plt.ylabel("Total Energy")
+    plt.title("Total Monthly Energy Consumption per User")
+    plt.legend()
+    plt.show()
+    
+# Plotting Top energy-consuming appliances per user 
+def top_energy_consuming_appliances_per_user(filename):
+    data = pd.read_csv(filename)
+    total =  data.groupby("Appliance")["Energy"].sum()
+    total = total.sort_values(ascending=False)
+    plt.figure()
+    total.plot(kind="bar")
+    plt.xlabel("Appliance")
+    plt.ylabel("Total energy consumption")
+    plt.title("Top energy-consuming appliances per user")
+    plt.legend()
+    plt.show()
+
+
+def tariff():
+    global normal_tariff_rate,peak_tariff_rate
+    normal_tariff_rate = float(input("Enter normal tariff rate: "))
+    peak_tariff_rate = float(input("Enter peak tariff rate: "))
+    
+    with open("tariff_rates.csv", mode="w", newline="") as file: # This lines opens the file and the "w" here means "Write mode" which overwrites the existing file and creates a new one
+        writer = csv.writer(file)
+        writer.writerow(["normal_tariff_rate", "peak_tariff_rate"]) 
+        writer.writerow([normal_tariff_rate, peak_tariff_rate])  
+
+    print("Tariff rate updated")
+    
+
+
+
+
+def loadusers(filename): # Imports users from csv to dictionary
+    users = {}
+
+    try:
+        with open(filename, mode='r', newline='') as file:
+            reader = csv.DictReader(file)
+            for row in reader:
+                id = int(row['Account_ID'])
+                username = row['Username']
+                password = row['Password']
+                role = row['Role']
+
+                users[id] = User(id, username, password, role)
+
+    except FileNotFoundError:
+        print("csv file not found. Starting with empty users.")
+
+
+    return users
+
+    
+
+
+
+
+def adminmenu(users, appliance):
+
+    role = "Admin"
+    while True:
+        username = str(input("Enter Username: "))
+        password = str(input("Enter Password: "))
+        for singleuser in list(users.values()): #singlueuser is an iterative variable that gives one row
+            if username == singleuser.Username and password == singleuser.Password and singleuser.Role == role:
+                while True:
+                    print("***** Admin Menu *****")
+                    print("1. Add Another User")
+                    print("2. Remove a User")
+                    print("3. Set Tariff Rates")
+                    print("4. View Total Appliances")
+                    print("5. Log Out")
+
+                    x = int(input("Enter A choice: "))
+
+                    if x == 1:
+                        add_user(users)
+                    elif x == 2:
+                        remove_user(users)
+                    elif x == 3:
+                        tariff()
+                    elif x == 4:
+                        view_appliance(appliance)
+                    elif x == 5:
+                        return
+                    else:
+                        print("Invalid Choice")
+        print("Invalid Username or Password. Please try again.")
+
+
+
+
+def customermenu(users,appliance):
+    role = "Customer"
+    while True:
+         username = str(input("Enter Username: "))
+         password = str(input("Enter Password: "))
+         for singleuser in list(users.values()): #singlueuser is an iterative variable that gives one row
+            if username == singleuser.Username and password == singleuser.Password and singleuser.Role == role:
+                while True:
+                    print("*****Customer Menu*****")
+                    print("1. View appliance list and specifications")
+                    print("2. Simulate daily energy usage for multiple appliances")
+                    print("3. View monthly bills and consumption reports.")
+                    print("4. Check prediction of energy.")
+                    print("5. Visualize consumption per appliance")
+                    print("6. Visualize total consumption per user ")
+                    print("7. Visualize Top energy-consuming appliances per user  ")
+                    print("8. Predict the next month bill  ")
+
+                    x = int(input("Enter a choice: "))
+                    if x == 1:
+                         view_appliance(appliance)
+                    if x == 2:
+                        abc,xyz = energy_simulation()# abc,xyz used to store return values of energy_simulation function
+                    if x == 3:
+                        Bill_Calculation()
+                    if x == 4:
+                        linear_regression1("energy_usage.csv")
+                    if x == 5:
+                        consumption_per_appliance_bar_chart("appliances.csv")
+                    if x == 6:
+                        total_consumption_per_user("energy_usage.csv")
+                    if x == 7:
+                        top_energy_consuming_appliances_per_user("energy_usage.csv")
+                    if x == 8:
+                        linear_regression2("energy_usage.csv")
+
+
+
+                                       # MAIN   PROGRAM
+
+
+tempuser = loadusers("user.csv")
+tempappliances = loadappliances("appliances.csv")
+
+
+
+#Main program
+while True:
+    print ("********** Smart Energy Billing and Consumption Prediction System **********")
+    print("1. Admin")
+    print("2. Customer")
+    print("3. Exit")
+    x = int(input("Enter Choice: "))
+
+    if x == 1:
+        adminmenu(tempuser,tempappliances)
+    elif x == 2:
+        customermenu(tempuser,tempappliances)
+        break
+    elif x == 3:
+        break
+    else:
+        print("Invalid Option")
